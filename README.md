@@ -1,5 +1,8 @@
 # OpenCode 消息导航条
 
+[![npm](https://img.shields.io/npm/v/opencode-message-navrail.svg)](https://www.npmjs.com/package/opencode-message-navrail)
+[![license](https://img.shields.io/npm/l/opencode-message-navrail.svg)](./LICENSE)
+
 给 OpenCode Desktop 右侧加一条消息导航轨：每条用户消息一个序号，点击跳到对应位置，悬停显示那条输入的预览。纯 GUI 插件实现，不改 OpenCode 源码。
 
 ## 功能
@@ -37,7 +40,7 @@ opencode plugin add github:ShowBoy7816/opencode-message-navrail
 }
 ```
 
-> 如果 npm 上还没有这个包，请使用下面的源码安装方式。
+> 也可以直接用 GitHub 仓库安装；需要改代码或本地调试时用下面的源码方式。
 
 ### 从源码
 
