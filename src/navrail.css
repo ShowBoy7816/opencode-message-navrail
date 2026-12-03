@@ -1,0 +1,185 @@
+.oc-navrail-layer {
+  position: fixed;
+  inset-block: 0;
+  right: 0;
+  z-index: 40;
+  width: 24px;
+  pointer-events: none;
+  color: var(--v2-text-text-base, #f5f5f5);
+  font-family: var(--v2-font-family-sans, system-ui, sans-serif);
+}
+
+.oc-navrail {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  width: 18px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.oc-navrail-track {
+  position: relative;
+  width: 18px;
+}
+
+.oc-navrail-track::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: var(--v2-border-border-base, rgba(127, 127, 127, 0.28));
+  opacity: 0.35;
+}
+
+.oc-navrail-track[data-loading]::before {
+  opacity: 0.2;
+}
+
+.oc-navrail-item {
+  position: absolute;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  text-decoration: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.oc-navrail-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--v2-border-border-base, rgba(127, 127, 127, 0.32));
+  border-radius: 999px;
+  background: var(--v2-background-bg-layer-02, rgba(35, 35, 35, 0.92));
+  color: var(--v2-text-text-muted, rgba(200, 200, 200, 0.78));
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease,
+    transform 120ms ease;
+}
+
+.oc-navrail-item:hover .oc-navrail-number,
+.oc-navrail-item:focus-visible .oc-navrail-number {
+  border-color: var(--v2-text-text-base, #f5f5f5);
+  color: var(--v2-text-text-base, #f5f5f5);
+  transform: scale(1.08);
+}
+
+.oc-navrail-item-active .oc-navrail-number {
+  border-color: var(--v2-text-text-base, #f5f5f5);
+  background: var(--v2-background-bg-accent, #f5f5f5);
+  color: var(--v2-background-bg-base, #171717);
+}
+
+.oc-navrail-more {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--v2-text-text-faint, rgba(160, 160, 160, 0.7));
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.oc-navrail-more:hover,
+.oc-navrail-more:focus-visible {
+  color: var(--v2-text-text-base, #f5f5f5);
+}
+
+.oc-navrail-more-top {
+  top: -18px;
+}
+
+.oc-navrail-more-bottom {
+  bottom: -18px;
+}
+
+.oc-navrail-card {
+  position: fixed;
+  right: 24px;
+  box-sizing: border-box;
+  width: 240px;
+  max-width: calc(100vw - 40px);
+  max-height: 104px;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 8px 10px;
+  border: 1px solid var(--v2-border-border-base, rgba(127, 127, 127, 0.28));
+  border-radius: 10px;
+  background: var(--v2-background-bg-layer-02, #232323);
+  box-shadow: var(--v2-elevation-raised, 0 12px 32px rgba(0, 0, 0, 0.28));
+  transform: translateY(-50%);
+}
+
+.oc-navrail-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+
+.oc-navrail-card-index {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--v2-text-text-muted, rgba(200, 200, 200, 0.75));
+}
+
+.oc-navrail-card-time {
+  font-size: 11px;
+  color: var(--v2-text-text-faint, rgba(160, 160, 160, 0.7));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.oc-navrail-card-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--v2-text-text-base, #f5f5f5);
+}
+
+@media (max-width: 767px) {
+  .oc-navrail-layer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-navrail-number {
+    transition: none;
+  }
+}

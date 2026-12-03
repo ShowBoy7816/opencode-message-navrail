@@ -1,0 +1,49 @@
+{
+  "name": "opencode-message-navrail",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Right-edge message navigation rail for OpenCode Desktop: one numbered dot per user message, click to jump, hover to preview.",
+  "author": "彭首博",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShowBoy7816/opencode-message-navrail.git"
+  },
+  "homepage": "https://github.com/ShowBoy7816/opencode-message-navrail#readme",
+  "bugs": {
+    "url": "https://github.com/ShowBoy7816/opencode-message-navrail/issues"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "files": [
+    "src",
+    "dist"
+  ],
+  "scripts": {
+    "build": "node ./node_modules/vite/bin/vite.js build",
+    "watch": "node ./node_modules/vite/bin/vite.js build --watch",
+    "typecheck": "node ./node_modules/typescript/bin/tsc --noEmit",
+    "prepack": "npm run typecheck && npm run build"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-desktop",
+    "timeline",
+    "navigation"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@opencode/plugin": "2.4.1"
+  },
+  "devDependencies": {
+    "solid-js": "^1.9.17",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.7",
+    "vite-plugin-solid": "^2.11.14"
+  }
+}
