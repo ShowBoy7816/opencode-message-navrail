@@ -13,6 +13,7 @@ export default Plugin.define({
       "navrail.attachmentOnly": "(attachment only)",
       "navrail.toTop": "Jump to the first message",
       "navrail.toBottom": "Jump to the latest message",
+      "navrail.loading": "Loading message {{index}}…",
     },
     zh: {
       "navrail.label": "消息导航",
@@ -22,6 +23,7 @@ export default Plugin.define({
       "navrail.attachmentOnly": "（仅附件）",
       "navrail.toTop": "跳转到第一条消息",
       "navrail.toBottom": "跳转到最新消息",
+      "navrail.loading": "正在加载第 {{index}} 条消息…",
     },
   },
   setup(ctx) {

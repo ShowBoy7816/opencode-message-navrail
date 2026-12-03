@@ -24,6 +24,18 @@ const PAGE_SIZE = 200
 const SIDE = 10
 const PREVIEW_CHARS = 150
 
+/**
+ * The reading position each session was left at, kept for the life of the window. A fresh app start has no entries, so
+ * the first visit to a session keeps the timeline's own "follow the newest message" behaviour.
+ */
+const positions = new Map<string, number>()
+
+/** The end needs no memory: a fresh visit already opens there. Only offsets away from it are worth restoring. */
+function rememberPosition(sessionID: string, top: number, max: number) {
+  if (max - top <= 4) positions.delete(sessionID)
+  else positions.set(sessionID, top)
+}
+
 function list(value: unknown) {
   return Array.isArray(value) ? value : []
 }
@@ -211,6 +223,19 @@ function scrollToPrompt(element: HTMLElement) {
   scroller.scrollTo({ top: Math.max(0, top), behavior: "auto" })
 }
 
+/**
+ * Tells the timeline the reader scrolled up, so it stops following the end. The timeline listens for a wheel on its
+ * scroll view; a synthetic upward wheel only flips that state and, being untrusted, scrolls nothing itself.
+ */
+function detachTimeline(scroller: HTMLElement) {
+  try {
+    // Bubbles up to the scroll view's own wheel listener.
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -1, bubbles: true, cancelable: true }))
+  } catch {
+    // No WheelEvent in this environment: the caller still writes the offset, the timeline just may pull back once.
+  }
+}
+
 export function NavRail(props: { ctx: Context }) {
   const ctx = props.ctx
   const [history, setHistory] = createSignal<Prompt[]>([])
@@ -221,9 +246,19 @@ export function NavRail(props: { ctx: Context }) {
   const [viewportHeight, setViewportHeight] = createSignal(window.innerHeight)
   /** The prompt a jump is still trying to bring into view, so the rail does not slide back before it lands. */
   const [pending, setPending] = createSignal<{ id: string; since: number }>()
+  /** The turn whose history is being paged in, shown as a spinner instead of a frozen conversation. */
+  const [jumpLoading, setJumpLoading] = createSignal<{ index: number }>()
 
   let jumpToken = 0
   let track: HTMLDivElement | undefined
+  /** Cancels a pending position restore when the reader jumps or switches again. */
+  let restoreToken = 0
+  let restoring: { id: string; target: number } | undefined
+  /** Scroll written by the app or by a restore is not the reader's position and must not be remembered. */
+  let suppressCaptureUntil = 0
+  let lastSessionID: string | undefined
+  let lastTop = 0
+  let lastMax = 0
 
   const prompts = createMemo(() => {
     const session = ctx.sessions.current()
@@ -285,13 +320,119 @@ export function NavRail(props: { ctx: Context }) {
     return formatter.format(date)
   }
 
+  /** Remembers the current session's offset; entries live only as long as this window. */
+  const capturePosition = () => {
+    if (performance.now() < suppressCaptureUntil) return
+    if (loading() || jumpLoading()) return
+
+    const session = ctx.sessions.current()
+    const scroller = timelineScroller()
+
+    if (!session || !scroller) return
+    if (restoring?.id === session.id) return
+
+    lastSessionID = session.id
+    lastTop = scroller.scrollTop
+    lastMax = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+
+    rememberPosition(session.id, lastTop, lastMax)
+  }
+
+  /**
+   * Puts a session back where it was left. The app resets every newly opened session to the end, so this steps the
+   * timeline out of follow mode first, then holds the saved offset while the virtualizer mounts the rows around it.
+   */
+  const restorePosition = async (sessionID: string, target: number, token: number) => {
+    restoring = { id: sessionID, target }
+    suppressCaptureUntil = Math.max(suppressCaptureUntil, performance.now() + 500)
+
+    const inputEvents = ["wheel", "pointerdown", "touchstart", "keydown"] as const
+    const deadline = performance.now() + 2600
+    let cancelled = false
+    let landed = 0
+
+    // The synthetic wheel is untrusted; any real wheel, click or key means the reader took over.
+    const onInput = (event: Event) => {
+      if (event.isTrusted) cancelled = true
+    }
+
+    for (const type of inputEvents) document.addEventListener(type, onInput, true)
+
+    try {
+      while (!cancelled && performance.now() < deadline && token === restoreToken && !ctx.signal.aborted) {
+        const scroller = timelineScroller()
+
+        if (scroller) {
+          const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+          const wanted = Math.min(target, max)
+
+          if (Math.abs(scroller.scrollTop - wanted) > 2) {
+            detachTimeline(scroller)
+            scroller.scrollTop = wanted
+          }
+
+          // Wait until the saved offset exists in the scroll range, so a half-rendered list cannot clamp it away.
+          landed = Math.abs(scroller.scrollTop - wanted) <= 24 && max >= target - 24 ? landed + 1 : 0
+
+          if (landed >= 3) break
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 72))
+      }
+    } finally {
+      for (const type of inputEvents) document.removeEventListener(type, onInput, true)
+
+      if (restoring?.id === sessionID) restoring = undefined
+
+      suppressCaptureUntil = Math.max(suppressCaptureUntil, performance.now() + 200)
+
+      const scroller = timelineScroller()
+
+      // A timeout mid-paging must not overwrite the memory with a position the reader never chose.
+      if (scroller && landed > 0 && token === restoreToken && !ctx.signal.aborted) {
+        lastSessionID = sessionID
+        lastTop = scroller.scrollTop
+        lastMax = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        rememberPosition(sessionID, lastTop, lastMax)
+      }
+    }
+  }
+
+  /** The timeline area, so the loading pill sits over the conversation instead of the corner of the window. */
+  const loadingArea = createMemo(() => {
+    if (!jumpLoading()) return undefined
+
+    viewportHeight()
+
+    const scroller = timelineScroller()
+
+    if (!scroller) return undefined
+
+    const rect = scroller.getBoundingClientRect()
+
+    if (rect.width < 1 || rect.height < 1) return undefined
+
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+  })
+
   createKeyed(
     () => ctx.sessions.current(),
     (session) => {
+      // Keep the outgoing session's last frame, before the new timeline scrolls itself to the end.
+      if (lastSessionID && lastSessionID !== session.id) rememberPosition(lastSessionID, lastTop, lastMax)
+
+      ++restoreToken
+      suppressCaptureUntil = performance.now() + 450
+
       setHistory([])
       setActiveId(undefined)
       setCenterIndex(undefined)
       setHovered(undefined)
+      setJumpLoading(undefined)
+
+      const saved = positions.get(session.id)
+
+      if (saved !== undefined) void restorePosition(session.id, saved, restoreToken)
 
       const controller = new AbortController()
       const limit = maxItems(ctx.options)
@@ -335,10 +476,13 @@ export function NavRail(props: { ctx: Context }) {
     },
     {
       otherwise: () => {
+        ++restoreToken
+        restoring = undefined
         setHistory([])
         setActiveId(undefined)
         setCenterIndex(undefined)
         setHovered(undefined)
+        setJumpLoading(undefined)
         setLoading(false)
       },
     },
@@ -399,6 +543,7 @@ export function NavRail(props: { ctx: Context }) {
 
     frame = requestAnimationFrame(() => {
       frame = undefined
+      capturePosition()
       updateActive()
     })
   }
@@ -416,6 +561,7 @@ export function NavRail(props: { ctx: Context }) {
       document.removeEventListener("scroll", scheduleActive, true)
       window.removeEventListener("resize", onResize)
       if (frame !== undefined) cancelAnimationFrame(frame)
+      ++restoreToken
     })
   })
 
@@ -546,6 +692,7 @@ export function NavRail(props: { ctx: Context }) {
     if (!session) return
 
     const token = ++jumpToken
+    ++restoreToken
     const current = activeId()
     const reference = current ? prompts().findIndex((prompt) => prompt.id === current) : -1
     const before = reference >= 0 ? reference : (centerIndex() ?? prompts().length - 1)
@@ -556,12 +703,15 @@ export function NavRail(props: { ctx: Context }) {
     setActiveId(prompt.id)
     setCenterIndex(index)
     setHovered(undefined)
+    setJumpLoading(undefined)
+    setLoading(false)
     setPending({ id: prompt.id, since: performance.now() })
 
     const data = session.server.data
 
     if (!data.session.message.get(session.id, prompt.id)) {
       setLoading(true)
+      setJumpLoading({ index })
 
       // Mirrors the app's own jump: join the initial sync before paging back, or `more` reads as the end of history.
       const work = (async () => {
@@ -578,7 +728,10 @@ export function NavRail(props: { ctx: Context }) {
       } catch (error) {
         if (!ctx.signal.aborted) console.warn("[message-navrail] failed to load the message", error)
       } finally {
-        if (token === jumpToken) setLoading(false)
+        if (token === jumpToken) {
+          setLoading(false)
+          setJumpLoading(undefined)
+        }
       }
     }
 
@@ -606,8 +759,11 @@ export function NavRail(props: { ctx: Context }) {
 
     const last = rows[rows.length - 1]
     ++jumpToken
+    ++restoreToken
 
     setHovered(undefined)
+    setJumpLoading(undefined)
+    setLoading(false)
     setActiveId(last.id)
     setCenterIndex(rows.length - 1)
     // Hold the rail on the newest turn while the smooth scroll passes the turns in between.
@@ -660,7 +816,10 @@ export function NavRail(props: { ctx: Context }) {
                 return (
                   <a
                     class="oc-navrail-item"
-                    classList={{ "oc-navrail-item-active": activeId() === item.prompt.id }}
+                    classList={{
+                      "oc-navrail-item-active": activeId() === item.prompt.id,
+                      "oc-navrail-item-loading": jumpLoading() !== undefined && activeId() === item.prompt.id,
+                    }}
                     href={`#message-${item.prompt.id}`}
                     aria-label={ctx.t("navrail.jump", { index: item.index + 1 })}
                     style={{ top: `${top()}px`, width: `${size()}px`, height: `${size()}px` }}
@@ -700,6 +859,27 @@ export function NavRail(props: { ctx: Context }) {
             </Show>
           </div>
         </div>
+
+        <Show when={loadingArea()}>
+          {(area) => (
+            <div
+              class="oc-navrail-loading"
+              style={{
+                left: `${area().left}px`,
+                top: `${area().top}px`,
+                width: `${area().width}px`,
+                height: `${area().height}px`,
+              }}
+              role="status"
+              aria-live="polite"
+            >
+              <div class="oc-navrail-loading-pill">
+                <span class="oc-navrail-spinner" aria-hidden="true" />
+                <span>{ctx.t("navrail.loading", { index: (jumpLoading()?.index ?? 0) + 1 })}</span>
+              </div>
+            </div>
+          )}
+        </Show>
 
         <Show when={hovered()}>
           {(hover) => (
