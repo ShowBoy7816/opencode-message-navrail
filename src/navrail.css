@@ -1,9 +1,17 @@
+/*
+ * The timeline's scrollbar thumb is 12px wide (`.scroll-view__thumb`), so the rail keeps just left of it. The gutter
+ * below is only the fallback: the component measures the chat pane's scroll area and writes the real distance as an
+ * inline `--oc-navrail-gutter`, which makes the rail follow the review panel and the divider.
+ */
 .oc-navrail-layer {
+  --oc-navrail-gutter: 26px;
+  --oc-navrail-strip: 30px;
+
   position: fixed;
   inset-block: 0;
-  right: 0;
+  right: var(--oc-navrail-gutter);
   z-index: 40;
-  width: 24px;
+  width: var(--oc-navrail-strip);
   pointer-events: none;
   color: var(--v2-text-text-base, #f5f5f5);
   font-family: var(--v2-font-family-sans, system-ui, sans-serif);
@@ -12,28 +20,40 @@
 .oc-navrail {
   position: absolute;
   top: 50%;
-  right: 2px;
-  width: 18px;
+  right: 0;
+  width: 20px;
   transform: translateY(-50%);
   pointer-events: none;
 }
 
 .oc-navrail-track {
   position: relative;
-  width: 18px;
+  width: 20px;
 }
 
+/* A hairline that fades out at both ends, so the rail reads as a floating track rather than a hard divider. */
 .oc-navrail-track::before {
   content: "";
   position: absolute;
-  top: 4px;
-  bottom: 4px;
+  top: 6px;
+  bottom: 6px;
   left: 50%;
-  width: 1px;
+  width: 2px;
   transform: translateX(-50%);
-  border-radius: 1px;
-  background: var(--v2-border-border-base, rgba(127, 127, 127, 0.28));
-  opacity: 0.35;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--v2-border-border-base, rgba(127, 127, 127, 0.32)) 10%,
+    var(--v2-border-border-base, rgba(127, 127, 127, 0.32)) 90%,
+    transparent 100%
+  );
+  opacity: 0.42;
+  transition: opacity 160ms ease;
+}
+
+.oc-navrail:hover .oc-navrail-track::before {
+  opacity: 0.72;
 }
 
 .oc-navrail-track[data-loading]::before {
@@ -48,8 +68,8 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   transform: translate(-50%, -50%);
   pointer-events: auto;
   text-decoration: none;
@@ -58,39 +78,58 @@
 }
 
 .oc-navrail-number {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--v2-border-border-base, rgba(127, 127, 127, 0.32));
+  width: 20px;
+  height: 20px;
+  border: 1px solid color-mix(in srgb, var(--v2-border-border-base, rgba(127, 127, 127, 0.32)) 70%, transparent);
   border-radius: 999px;
-  background: var(--v2-background-bg-layer-02, rgba(35, 35, 35, 0.92));
+  background: color-mix(in srgb, var(--v2-background-bg-layer-02, #232323) 76%, transparent);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
   color: var(--v2-text-text-muted, rgba(200, 200, 200, 0.78));
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+  backdrop-filter: blur(6px);
   transition:
-    color 120ms ease,
-    border-color 120ms ease,
-    background-color 120ms ease,
-    transform 120ms ease;
+    color 140ms ease,
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .oc-navrail-item:hover .oc-navrail-number,
 .oc-navrail-item:focus-visible .oc-navrail-number {
-  border-color: var(--v2-text-text-base, #f5f5f5);
+  border-color: color-mix(in srgb, var(--v2-text-text-base, #f5f5f5) 46%, transparent);
+  background: color-mix(in srgb, var(--v2-background-bg-layer-02, #232323) 86%, var(--v2-text-text-base, #f5f5f5));
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.3),
+    0 0 0 3px color-mix(in srgb, var(--v2-text-text-base, #f5f5f5) 8%, transparent);
   color: var(--v2-text-text-base, #f5f5f5);
-  transform: scale(1.08);
+  transform: scale(1.14);
 }
 
 .oc-navrail-item-active .oc-navrail-number {
-  border-color: var(--v2-text-text-base, #f5f5f5);
-  background: var(--v2-background-bg-accent, #f5f5f5);
+  border-color: transparent;
+  background: var(--v2-text-text-base, #f5f5f5);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--v2-text-text-base, #f5f5f5) 16%, transparent),
+    0 6px 16px rgba(0, 0, 0, 0.32);
   color: var(--v2-background-bg-base, #171717);
+  transform: scale(1.08);
+}
+
+.oc-navrail-item-active:hover .oc-navrail-number,
+.oc-navrail-item-active:focus-visible .oc-navrail-number {
+  transform: scale(1.16);
 }
 
 .oc-navrail-item-loading .oc-navrail-number {
@@ -109,24 +148,26 @@
 .oc-navrail-loading-pill {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border: 1px solid var(--v2-border-border-base, rgba(127, 127, 127, 0.28));
+  gap: 9px;
+  padding: 9px 16px;
+  border: 1px solid color-mix(in srgb, var(--v2-border-border-base, rgba(127, 127, 127, 0.28)) 80%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--v2-background-bg-layer-02, #232323) 92%, transparent);
-  box-shadow: var(--v2-elevation-raised, 0 12px 32px rgba(0, 0, 0, 0.28));
+  background: color-mix(in srgb, var(--v2-background-bg-layer-02, #232323) 88%, transparent);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
   color: var(--v2-text-text-base, #f5f5f5);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.4;
   white-space: nowrap;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(14px) saturate(1.15);
 }
 
 .oc-navrail-spinner {
   box-sizing: border-box;
   width: 13px;
   height: 13px;
-  border: 2px solid var(--v2-border-border-base, rgba(127, 127, 127, 0.32));
+  border: 2px solid color-mix(in srgb, var(--v2-border-border-base, rgba(127, 127, 127, 0.32)) 80%, transparent);
   border-top-color: var(--v2-text-text-base, #f5f5f5);
   border-radius: 50%;
   animation: oc-navrail-spin 0.8s linear infinite;
@@ -141,74 +182,122 @@
 @keyframes oc-navrail-pulse {
   0%,
   100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(127, 127, 127, 0);
+    transform: scale(1.08);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--v2-text-text-base, #f5f5f5) 16%, transparent),
+      0 6px 16px rgba(0, 0, 0, 0.32);
   }
 
   50% {
-    transform: scale(1.12);
-    box-shadow: 0 0 0 4px rgba(127, 127, 127, 0.18);
+    transform: scale(1.16);
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, var(--v2-text-text-base, #f5f5f5) 10%, transparent),
+      0 6px 16px rgba(0, 0, 0, 0.32);
   }
 }
 
 .oc-navrail-more {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 4px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 0 0 2px;
   border: 0;
-  background: none;
+  border-radius: 999px;
+  background: transparent;
   color: var(--v2-text-text-faint, rgba(160, 160, 160, 0.7));
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1;
+  letter-spacing: 0.08em;
   cursor: pointer;
   pointer-events: auto;
+  transform: translateX(-50%);
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms ease;
 }
 
 .oc-navrail-more:hover,
 .oc-navrail-more:focus-visible {
+  background: color-mix(in srgb, var(--v2-background-bg-layer-02, #232323) 78%, transparent);
   color: var(--v2-text-text-base, #f5f5f5);
+  transform: translateX(-50%) scale(1.1);
 }
 
 .oc-navrail-more-top {
-  top: -18px;
+  top: -24px;
 }
 
 .oc-navrail-more-bottom {
-  bottom: -18px;
+  bottom: -24px;
 }
 
 .oc-navrail-card {
   position: fixed;
-  right: 24px;
+  right: calc(var(--oc-navrail-gutter) + var(--oc-navrail-strip) + 4px);
   box-sizing: border-box;
-  width: 240px;
-  max-width: calc(100vw - 40px);
-  max-height: 104px;
+  width: 252px;
+  max-width: calc(100vw - 96px);
+  max-height: 112px;
   overflow: hidden;
   pointer-events: none;
-  padding: 8px 10px;
-  border: 1px solid var(--v2-border-border-base, rgba(127, 127, 127, 0.28));
-  border-radius: 10px;
-  background: var(--v2-background-bg-layer-02, #232323);
-  box-shadow: var(--v2-elevation-raised, 0 12px 32px rgba(0, 0, 0, 0.28));
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--v2-border-border-base, rgba(127, 127, 127, 0.28)) 80%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--v2-background-bg-layer-02, #232323) 88%, transparent);
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
   transform: translateY(-50%);
+  transform-origin: right center;
+  backdrop-filter: blur(14px) saturate(1.15);
+  animation: oc-navrail-card-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes oc-navrail-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) translateX(4px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
 }
 
 .oc-navrail-card-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .oc-navrail-card-index {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--v2-text-text-muted, rgba(200, 200, 200, 0.75));
+}
+
+.oc-navrail-card-index::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.6;
 }
 
 .oc-navrail-card-time {
@@ -224,7 +313,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--v2-text-text-base, #f5f5f5);
@@ -237,8 +326,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .oc-navrail-number {
+  .oc-navrail-number,
+  .oc-navrail-more {
     transition: none;
+  }
+
+  .oc-navrail-card {
+    animation: none;
   }
 
   .oc-navrail-spinner,

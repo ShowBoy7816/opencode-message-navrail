@@ -25,6 +25,14 @@ const SIDE = 10
 const PREVIEW_CHARS = 150
 
 /**
+ * Full-size badges once the centred text column leaves its 820px margin, down to 14px badges when the column fills a
+ * narrower pane. The rail shrinks with the divider instead of jumping between two sizes.
+ */
+function railScale(width: number) {
+  return Math.min(1, Math.max(0, (width - 792) / 28))
+}
+
+/**
  * The reading position each session was left at, kept for the life of the window. A fresh app start has no entries, so
  * the first visit to a session keeps the timeline's own "follow the newest message" behaviour.
  */
@@ -248,8 +256,19 @@ export function NavRail(props: { ctx: Context }) {
   const [pending, setPending] = createSignal<{ id: string; since: number }>()
   /** The turn whose history is being paged in, shown as a spinner instead of a frozen conversation. */
   const [jumpLoading, setJumpLoading] = createSignal<{ index: number }>()
+  /** The chat panel's width, so the rail can follow the pane when the review panel opens or the divider moves. */
+  const [chatWidth, setChatWidth] = createSignal(window.innerWidth)
+  /** Distance from the window's right edge to the rail, keeping the timeline's own scrollbar clear. */
+  const [railGutter, setRailGutter] = createSignal(26)
+  /** The conversation area the rail centres on, so it does not drift over the composer or a bottom panel. */
+  const [railTop, setRailTop] = createSignal(0)
+  const [railHeight, setRailHeight] = createSignal(window.innerHeight)
+  /** 1 when the chat has room for full badges, 0 when the text column fills the pane and the rail must be slim. */
+  const scale = createMemo(() => railScale(chatWidth()))
 
   let jumpToken = 0
+  let railObserver: ResizeObserver | undefined
+  let railTarget: HTMLElement | undefined
   let track: HTMLDivElement | undefined
   /** Cancels a pending position restore when the reader jumps or switches again. */
   let restoreToken = 0
@@ -298,12 +317,58 @@ export function NavRail(props: { ctx: Context }) {
     return { rows, items, start, end, count }
   })
 
+  /**
+   * Pins the rail to the chat pane instead of the window: when the review panel opens, the chat shrinks and the
+   * timeline scrollbar moves in with it. The thumb is 12px wide, so adding that plus a small gap keeps the rail just
+   * left of the scrollbar. A narrow chat also gets a slimmer gap, so the badges stay inside the text's side padding.
+   */
+  const measureRail = () => {
+    // The screen can keep hidden copies around; measure the one that is actually laid out.
+    const chat = [...document.querySelectorAll<HTMLElement>('[data-slot="session-chat-panel"]')].find(
+      (element) => element.getBoundingClientRect().width > 1,
+    )
+    const scroll =
+      chat?.querySelector<HTMLElement>('[data-slot="session-timeline-scroll"]') ??
+      document.querySelector<HTMLElement>('[data-slot="session-timeline-scroll"]')
+    const box = scroll ?? chat
+
+    if (!box) {
+      setChatWidth(window.innerWidth)
+      setRailGutter(26)
+      setRailTop(0)
+      setRailHeight(window.innerHeight)
+      return
+    }
+
+    const rect = box.getBoundingClientRect()
+
+    if (rect.width < 1 || rect.height < 1) return
+
+    const width = (chat ?? box).getBoundingClientRect().width
+    setChatWidth(width)
+    setRailGutter(Math.max(16, window.innerWidth - rect.right + 12 + (1 + 5 * railScale(width))))
+    setRailTop(rect.top)
+    setRailHeight(rect.height)
+
+    const target = chat ?? box
+
+    if (target === railTarget || typeof ResizeObserver === "undefined") return
+
+    railObserver?.disconnect()
+    railObserver = new ResizeObserver(() => measureRail())
+    railObserver.observe(target)
+    railTarget = target
+  }
+
   const layout = createMemo(() => {
     const count = visible().items.length
-    const available = Math.max(180, viewportHeight() - 160)
-    const step = count > 1 ? Math.min(26, Math.max(10, (available - 18) / (count - 1))) : 0
+    const available = Math.max(180, Math.min(viewportHeight(), railHeight()) - 160)
+    const ratio = scale()
+    const maxSize = 14 + 6 * ratio
+    const maxStep = 22 + 6 * ratio
+    const step = count > 1 ? Math.min(maxStep, Math.max(10, (available - maxSize) / (count - 1))) : 0
     // Shrink the badges, not just the gaps, so a short window never stacks two numbers on top of each other.
-    const size = Math.min(18, Math.max(10, step - 2))
+    const size = Math.min(maxSize, Math.max(10, step - 2))
     const height = count > 1 ? (count - 1) * step + size : size
 
     return { step, size, height, count }
@@ -429,6 +494,7 @@ export function NavRail(props: { ctx: Context }) {
       setCenterIndex(undefined)
       setHovered(undefined)
       setJumpLoading(undefined)
+      requestAnimationFrame(measureRail)
 
       const saved = positions.get(session.id)
 
@@ -550,16 +616,20 @@ export function NavRail(props: { ctx: Context }) {
 
   const onResize = () => {
     setViewportHeight(window.innerHeight)
+    measureRail()
     scheduleActive()
   }
 
   onMount(() => {
     document.addEventListener("scroll", scheduleActive, true)
     window.addEventListener("resize", onResize)
+    measureRail()
+    requestAnimationFrame(measureRail)
 
     onCleanup(() => {
       document.removeEventListener("scroll", scheduleActive, true)
       window.removeEventListener("resize", onResize)
+      railObserver?.disconnect()
       if (frame !== undefined) cancelAnimationFrame(frame)
       ++restoreToken
     })
@@ -785,7 +855,15 @@ export function NavRail(props: { ctx: Context }) {
 
   return (
     <Show when={visible().items.length > 0 && ctx.sessions.current()}>
-      <div class="oc-navrail-layer">
+      <div
+        class="oc-navrail-layer"
+        style={{
+          "--oc-navrail-gutter": `${railGutter()}px`,
+          top: `${railTop()}px`,
+          height: `${railHeight()}px`,
+          bottom: "auto",
+        }}
+      >
         <div class="oc-navrail" aria-label={ctx.t("navrail.label")}>
           <div
             class="oc-navrail-track"
@@ -811,7 +889,7 @@ export function NavRail(props: { ctx: Context }) {
               {(item, index) => {
                 const top = () => layout().size / 2 + index() * layout().step
                 const size = () => layout().size
-                const fontSize = () => Math.min(8.5, Math.max(7, size() * 0.5))
+                const fontSize = () => Math.min(8 + 1.5 * scale(), Math.max(7.5, size() * 0.5))
 
                 return (
                   <a
@@ -822,7 +900,11 @@ export function NavRail(props: { ctx: Context }) {
                     }}
                     href={`#message-${item.prompt.id}`}
                     aria-label={ctx.t("navrail.jump", { index: item.index + 1 })}
-                    style={{ top: `${top()}px`, width: `${size()}px`, height: `${size()}px` }}
+                    style={{
+                      top: `${top()}px`,
+                      width: `${size()}px`,
+                      height: `${Math.max(size(), layout().step)}px`,
+                    }}
                     ref={(element) => element.setAttribute("noscroll", "")}
                     onPointerEnter={(event) => show(event, item.prompt, item.index)}
                     onPointerLeave={() => setHovered(undefined)}
